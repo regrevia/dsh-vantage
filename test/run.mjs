@@ -2095,12 +2095,13 @@ test("rounds: machine markup in a goal never becomes the heading", () => {
       const body = await (await route.fetch(req(`http://x${ROUTES.history}?session=${SESSION}`))).json();
       return body.items[0];
     };
-    // The reply lives in the conversation, and this panel never prints it.
+    // A round that answered can always be opened: the panel prints the reply
+    // it gave, so hiding the chevron made finished work look unreadable.
     const replyOnly = await rowOf(recordOf({ replyText: "已经改好了" }));
-    assert.equal(replyOnly.openable, false, "a reply alone is not a body");
-    // The panel prints segments, not the step list: a timeline is not a promise.
-    const stepsOnly = await rowOf(recordOf({ steps: [{ kind: "change", statement: "改好了首页的间距" }] }));
-    assert.equal(stepsOnly.openable, false, "steps are not rendered, so they cannot promise a body");
+    assert.equal(replyOnly.openable, true, "a reply is a body the panel prints");
+    // The steps are the last section of that body, so they keep it openable too.
+    const stepsOnly = await rowOf(recordOf({ facts: [{ kind: "change", statement: "改好了首页的间距", updatedAt: 1 }] }));
+    assert.equal(stepsOnly.openable, true, "steps are printed under the conclusion");
     // A kept brief row is exactly what the panel prints under the title.
     const briefed = await rowOf(recordOf({ brief: { items: [{ text: "登录流程无法保存" }] } }));
     assert.equal(briefed.openable, true, "a kept brief row is a body");

@@ -373,6 +373,9 @@ html[data-dsv-overview] [data-composer-seat] { display: none; }
 .dsv-panel .ov-tr-head { color: var(--dsw-alias-label-secondary); }
 .dsv-panel .ov-td { overflow-wrap: anywhere; }
 .dsv-panel .ov-stop { margin-top: 12px; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); }
+.dsv-panel .ov-concl { margin: 0 0 8px; font-size: 14px; line-height: 22px; color: var(--dsw-alias-text-secondary); overflow-wrap: anywhere; }
+.dsv-panel .ov-steps { margin: 10px 0 0; }
+.dsv-panel .ov-steps p { margin: 0; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
 .dsv-panel .ov-ask {
   margin: 32px 0 0; padding-top: 20px;
   border-top: 1px solid var(--dsw-alias-border-l1);
@@ -1925,8 +1928,26 @@ html[data-dsv-overview] [data-composer-seat] { display: none; }
                   const segments = segmentsNode(loaded, rowTitle)
                   const sealed = briefRows(loaded, primary, segTopics)
                   const nodes = []
+                  // A round opens onto what it concluded first, then the work it
+                  // covered. Without the conclusion the body was a list of parts
+                  // under a title that had already said the same thing.
+                  const conclusion = (() => {
+                    const said = typeof loaded.detail === 'string' ? loaded.detail.trim() : ''
+                    if (said !== '') return said
+                    const reply = typeof loaded.replyText === 'string' ? loaded.replyText.trim() : ''
+                    return reply
+                  })()
+                  if (conclusion !== '') nodes.push(h('p', { key: 'c', className: 'ov-concl' }, conclusion.slice(0, 600)))
                   if (segments !== null) nodes.push(segments)
                   if (sealed !== null) nodes.push(sealed)
+                  // The steps are the round's own account of what it touched:
+                  // the last section, never the first thing a reader sees.
+                  const stepLines = Array.isArray(loaded.steps)
+                    ? loaded.steps.map((step) => (typeof step?.text === 'string' ? step.text.trim() : '')).filter((line) => line !== '').slice(0, 6)
+                    : []
+                  if (stepLines.length > 0) {
+                    nodes.push(h('div', { key: 'p', className: 'ov-steps' }, stepLines.map((line, lineIndex) => h('p', { key: `s${lineIndex}` }, line))))
+                  }
                   // The stop reason is run state, not work content: one quiet
                   // line under the text, never the row's title.
                   if (typeof loaded.stopReason === 'string' && loaded.stopReason !== '') {
