@@ -1327,7 +1327,9 @@ html[data-dsv-overview] [data-composer-seat] { display: none; }
         // The current round is already in the snapshot; opening it in the
         // history list is only a fold, never another request.
         const liveId = snapshot !== null && snapshot.round !== null && snapshot.round !== undefined ? snapshot.round.roundId : ''
-        if (view.mode === 'history' && view.roundId === id && expandedRef.current.has(rowKey)) {
+        // A row whose read failed is still the same door: retrying it must ask
+        // again instead of folding it shut.
+        if (view.mode === 'history' && view.roundId === id && expandedRef.current.has(rowKey) && roundErrorRef.current.has(id) === false) {
           // The same row closes alone; nothing else takes its place open.
           setView({ mode: 'history', roundId: null, from: '' })
           expandedRef.current.delete(rowKey)
@@ -1372,6 +1374,16 @@ html[data-dsv-overview] [data-composer-seat] { display: none; }
         setRound(answer.body.round)
         setRoundFailed(false)
         setTick((value) => value + 1)
+      }
+
+      // One failed read is not a verdict: the row keeps its door and offers a
+      // second ask, and a late answer for another round still cannot stand in.
+      const retryRound = (roundId) => {
+        const id = String(roundId === null || roundId === undefined ? '' : roundId)
+        if (id === '') return
+        roundErrorRef.current.delete(id)
+        setTick((value) => value + 1)
+        void openRound(id)
       }
 
       const fetchHistory = async (cursor, append) => {
@@ -1870,17 +1882,17 @@ html[data-dsv-overview] [data-composer-seat] { display: none; }
           // the one place a reader has no other way in.
           // A row is a door only when there is a room behind it: no empty
           // expansion, and no arrow on a row that holds nothing.
-          const rowSteps = stepsOf(row)
           // A row opens onto work, not onto a reply: the reply is in the
           // conversation, and an expansion that only quotes it is the thing
           // this page was built to replace.
           // The record decides what can be opened; the row's own fields are
           // only what the list happens to know. Asking the row to prove there
           // is a body left whole rounds as doors nobody can find.
-          const projected = row.openable !== false
-            || rowSteps.length > 0
-            || segmentsOf(row).length > 0
-            || (typeof row.progress === 'string' && row.progress !== '')
+          // The record states whether there is a body; guessing from the
+          // fields the list happens to carry put doors on empty rows. Older
+          // rows carry no `openable`, and only the old `hasDetail` answers.
+          const projected = row.openable === true
+            || (row.openable === undefined && row.hasDetail === true)
           const loaded = open === true ? (roundsRef.current[key] === undefined ? null : roundsRef.current[key]) : null
           // The line under the heading is one sentence about what changed, as
           // the server wrote it. A count of edits is statistics, not a summary.
@@ -1889,7 +1901,16 @@ html[data-dsv-overview] [data-composer-seat] { display: none; }
           // A read that failed leaves nothing to show: the row stays as it read
           // in the list instead of opening onto a note about the read itself.
           const failedRead = roundErrorRef.current.has(key) === true
-          const bodyNode = open === false || failedRead ? null
+          const bodyNode = open === false ? null
+            : failedRead
+              ? h('div', { key: 'r', className: 'ov-card' }, [
+                h('div', { key: 'm', className: 'ov-sub' }, words.openFailed),
+                h('button', {
+                  key: 'b', type: 'button', className: 'ov-retry',
+                  'data-action': 'retry-round', 'data-round': key,
+                  onClick: () => retryRound(key)
+                }, words.retry)
+              ])
             : loaded === null
               ? h('div', { key: 'l', className: 'ov-sub' }, words.loading)
               : (() => {
@@ -1916,7 +1937,7 @@ html[data-dsv-overview] [data-composer-seat] { display: none; }
           // A chevron must not lie: a round that prints nothing behind it falls
           // back to a static row instead of an empty box under a live arrow.
           const shownOpen = open === true && bodyNode !== null
-          const canOpen = open === true ? shownOpen : projected && !failedRead
+          const canOpen = open === true ? shownOpen : projected
           const stopped = typeof row.stopState === 'string' ? row.stopState : ''
           const stamp = [timeOf(row.archivedAt, now), stopped].filter((part) => part !== '').join(' · ')
           return card(key, rowTitle === '' ? primary : rowTitle, preview, stamp, shownOpen, canOpen, bodyNode)

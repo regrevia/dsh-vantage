@@ -29,7 +29,7 @@ import { HistoryStore } from "../lib/store.js";
 import { DEFAULT_CONFIG, Runtime } from "../index.js";
 import { SUMMARY_SYSTEM_PROMPT, SummaryScheduler, buildPacket, estimateTokens, publishVerdict, verifyAnswer, verifyTopics } from "../lib/summary.js";
 import { buildSnapshot, createRoutes, excerptOf, progressLineOf, publicFact, stepTitleOf, timelineSteps } from "../lib/api.js";
-import { buildSegments, commandShaped, usableStatement } from "../lib/segments.js";
+import { buildSegments, commandShaped, restatesRequest, usableStatement, workStatement } from "../lib/segments.js";
 import { answerQuestion, readRequestOf } from "../lib/ask.js";
 
 // The panel declares the project it is rendering; a test request does the same.
@@ -2056,10 +2056,12 @@ test("rounds: machine markup in a goal never becomes the heading", () => {
     assert.equal(cutBody.items[0].title, "输入框已复刻正式对话里的 composer - 圆角容器", "an old cut label is closed instead of printed");
   });
 
-  await testAsync("history: a stored summary is enough to open its row", async () => {
+  await testAsync("history: a stored summary names a row without promising a body", async () => {
     const record = {
       roundId: `${SESSION}:0`,
-      title: "归档摘要已经恢复",
+      // A record saved before the source was tracked keeps the reader's words
+      // as its title; the verified summary is what may name the row.
+      title: "这次不是再换几个文案就能解决了",
       statusLine: "",
       at: 0,
       replyText: "",
@@ -2072,8 +2074,60 @@ test("rounds: machine markup in a goal never becomes the heading", () => {
     });
     const route = createRoutes({ ...runtime, store: flagged }).find((entry) => entry.path === ROUTES.history);
     const body = await (await route.fetch(req(`http://x${ROUTES.history}?session=${SESSION}`))).json();
-    assert.equal(body.items[0].hasDetail, true, "saved text behind the row is still an opener");
-    assert.equal(body.items[0].title, "归档摘要已经恢复", "and the row keeps its name");
+    // Text alone is a name, not a body: the panel prints segments, kept brief
+    // rows and a stop note, so a paragraph alone earns no chevron.
+    assert.equal(body.items[0].openable, false, "a paragraph on its own is not a body");
+    assert.equal(body.items[0].readable, true, "the record itself is still readable");
+    assert.equal(body.items[0].title, "跨轮读取仍待验证", "the verified summary names the row, not the reader's words");
+  });
+
+  await testAsync("history: a row only opens onto a body the panel can print", async () => {
+    const recordOf = (fields) => ({
+      roundId: `${SESSION}:0`, title: "", statusLine: "", at: 0, replyText: "", ...fields
+    });
+    const rowOf = async (record) => {
+      const page = { items: [{ roundId: record.roundId, title: record.title, statusLine: "", at: 0 }], nextCursor: null };
+      const flagged = Object.assign(Object.create(Object.getPrototypeOf(runtime.store)), runtime.store, {
+        page: () => page,
+        get: () => record
+      });
+      const route = createRoutes({ ...runtime, store: flagged }).find((entry) => entry.path === ROUTES.history);
+      const body = await (await route.fetch(req(`http://x${ROUTES.history}?session=${SESSION}`))).json();
+      return body.items[0];
+    };
+    // The reply lives in the conversation, and this panel never prints it.
+    const replyOnly = await rowOf(recordOf({ replyText: "已经改好了" }));
+    assert.equal(replyOnly.openable, false, "a reply alone is not a body");
+    // The panel prints segments, not the step list: a timeline is not a promise.
+    const stepsOnly = await rowOf(recordOf({ steps: [{ kind: "change", statement: "改好了首页的间距" }] }));
+    assert.equal(stepsOnly.openable, false, "steps are not rendered, so they cannot promise a body");
+    // A kept brief row is exactly what the panel prints under the title.
+    const briefed = await rowOf(recordOf({ brief: { items: [{ text: "登录流程无法保存" }] } }));
+    assert.equal(briefed.openable, true, "a kept brief row is a body");
+    // A record with no row at all is not guessed into a door either.
+    const empty = await rowOf(recordOf({}));
+    assert.equal(empty.openable, false, "nothing to print means no chevron");
+  });
+
+  test("statements: tool vocabulary stays out, real names stay in", () => {
+    assert.equal(usableStatement("withoutPreview firstSentenceOf digestReply withoutBackReference titleOf"), false, "an identifier chain is tool output");
+    assert.equal(usableStatement("for n in withoutPreview firstSentenceOf digestReply"), false, "a code fragment is tool output");
+    assert.equal(usableStatement("接入 FastAPI 与 WebSocket 的 MCP 服务"), true, "a real technical object stays readable");
+    assert.equal(usableStatement("outcome is unknown, no result was recorded"), false, "a runtime note about its own machinery is not work");
+    // A summary that says the ask back is not a result, even when it is spelled
+    // differently; one that adds an object or a number is.
+    assert.equal(restatesRequest("把历史记录展开改成独立缓存", "把历史记录展开改成独立缓存"), true, "the ask said back is not a result");
+    assert.equal(restatesRequest("把历史记录展开改成独立缓存吧", "把历史记录展开改成独立缓存"), true, "the same ask with a particle is still the ask");
+    assert.equal(restatesRequest("历史行现在各自缓存，重开不再请求", "把历史记录展开改成独立缓存"), false, "a new fact is a result");
+    // A row label is read, not executed: hashes, flags, file names, edit counts,
+    // clock ranges and shell loops describe the run, so they never name a row.
+    assert.equal(workStatement("结论 82a49b52 已经通过 --ff-only 合"), false, "a hash and a flag are not a name");
+    assert.equal(workStatement("plugin-review 已从 d934cf60 快进到 336d2bdb（322 个提交"), false, "an unfinished bracket is not a name");
+    assert.equal(workStatement("改 1 个文件"), false, "an edit count is process, not work");
+    assert.equal(workStatement("13:42–14:04"), false, "a clock range is when, not what");
+    assert.equal(workStatement("for d in raven skills plugins-dist"), false, "a shell loop is a command");
+    assert.equal(workStatement("scripts/run-unit-tests.mjs 通过"), false, "a file name is not a name");
+    assert.equal(workStatement("PR #1535 已关闭，分支留在远端"), true, "a real technical object stays");
   });
 
   await testAsync("history: the round on screen can be asked out of a page", async () => {
