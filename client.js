@@ -373,7 +373,7 @@ html[data-dsv-overview] [data-composer-seat] { display: none; }
 .dsv-panel .ov-tr-head { color: var(--dsw-alias-label-secondary); }
 .dsv-panel .ov-td { overflow-wrap: anywhere; }
 .dsv-panel .ov-stop { margin-top: 12px; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); }
-.dsv-panel .ov-concl { margin: 0 0 8px; font-size: 14px; line-height: 22px; color: var(--dsw-alias-text-secondary); overflow-wrap: anywhere; }
+.dsv-panel .ov-concl { margin: 0 0 8px; font-size: 14px; line-height: 22px; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
 .dsv-panel .ov-steps { margin: 10px 0 0; }
 .dsv-panel .ov-steps p { margin: 0; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
 .dsv-panel .ov-ask {
@@ -1933,11 +1933,18 @@ html[data-dsv-overview] [data-composer-seat] { display: none; }
                   // under a title that had already said the same thing.
                   const conclusion = (() => {
                     const said = typeof loaded.detail === 'string' ? loaded.detail.trim() : ''
-                    if (said !== '') return said
                     const reply = typeof loaded.replyText === 'string' ? loaded.replyText.trim() : ''
-                    return reply
+                    const raw = said !== '' ? said : reply
+                    if (raw === '') return ''
+                    // A conclusion is a sentence about the work. Tables, file
+                    // lists and markdown scaffolding are evidence, and printing
+                    // the first block blind is what made the body read raw.
+                    const blocks = raw.split(/\n{2,}/u).map((part) => part.trim()).filter((part) => part !== '')
+                    const plain = blocks.find((part) => !/^\s*(?:[-*|>]|\d+[.、])/u.test(part) && !/[|\t]/u.test(part) && part.replace(/[`*_#[\]]/gu, '').trim().length >= 6)
+                    if (plain === undefined) return ''
+                    return plain.replace(/[`*_]{1,2}/gu, '').replace(/\[(.*?)\]\(.*?\)/gu, '$1').replace(/\s+/gu, ' ').trim().slice(0, 300)
                   })()
-                  if (conclusion !== '') nodes.push(h('p', { key: 'c', className: 'ov-concl' }, conclusion.slice(0, 600)))
+                  if (conclusion !== '') nodes.push(h('p', { key: 'c', className: 'ov-concl' }, conclusion))
                   if (segments !== null) nodes.push(segments)
                   if (sealed !== null) nodes.push(sealed)
                   // The steps are the round's own account of what it touched:
