@@ -7,6 +7,15 @@ Nothing in this view schedules, stops, or completes work. It observes session
 events that already happened and renders them: the current round's work topics,
 the evidence behind each one, and a bounded history of earlier rounds.
 
+## 装
+
+```sh
+dsh plugin --profile desktop add dsh-vantage   # 桌面版
+dsh plugin --profile web add dsh-vantage       # dsh web
+```
+
+装完在插件列表里能看到它，之后更新走面板按钮。
+
 ## Preview
 
 | Live session | Saved session | Saved history |
