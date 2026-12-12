@@ -160,6 +160,16 @@ tokens, a single 720 px column (32/32/48 px desktop padding, 24/20/36 px under
 560 px), scoped `.ov-` classes, no remote fonts, at most two radii, no shadows,
 and no gradients.
 
+## More from the same author
+
+Other DSH plugins published here, each with its install line: <https://regrevia.com/plugins/>
+
+If what you want is the whole seeing-and-acting set at once, one install brings four of them (`envoy-dsh`, `oxrail-dsh`, `dsh-unlag`, `dsh-inner-browser-use`):
+
+```bash
+dsh plugin --profile desktop add dsh-regrevia
+```
+
 ## License
 
 MIT
